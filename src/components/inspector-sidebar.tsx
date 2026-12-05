@@ -6,10 +6,18 @@ import {
   AspectPreset,
   DeviceFrame,
   ImageFit,
+  MOBILE_SIZE_PRESETS,
   MockupConfig,
   MockupProject,
   ShadowLevel,
 } from "@/types/mockup";
+import {
+  getMobileScreenDimensions,
+  MOBILE_MAX_HEIGHT,
+  MOBILE_MAX_WIDTH,
+  MOBILE_MIN_HEIGHT,
+  MOBILE_MIN_WIDTH,
+} from "@/components/mobile-frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -51,6 +59,13 @@ export function InspectorSidebar({
   const { config, screenshots } = project;
   const isMobile = config.deviceFrame === "mobile";
   const showMobileFrame = config.showMobileFrame ?? true;
+  const mobileDimensions = getMobileScreenDimensions(config);
+  const activeMobilePreset =
+    MOBILE_SIZE_PRESETS.find(
+      (preset) =>
+        preset.width === mobileDimensions.width &&
+        preset.height === mobileDimensions.height
+    )?.id ?? "";
 
   return (
     <aside className="w-full lg:w-[340px] shrink-0 border-t lg:border-t-0 lg:border-l bg-background flex flex-col h-full overflow-hidden">
@@ -310,6 +325,19 @@ export function InspectorSidebar({
                     />
                   </div>
                 )}
+
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="mobile-auto-status-bg" className="text-xs font-normal">
+                    Auto-match notification bar color
+                  </Label>
+                  <Switch
+                    id="mobile-auto-status-bg"
+                    checked={config.autoStatusBarColor ?? false}
+                    onCheckedChange={(checked) =>
+                      onChange({ autoStatusBarColor: checked })
+                    }
+                  />
+                </div>
 
                 <div className="flex items-center justify-between">
                   <Label htmlFor="mobile-home-indicator" className="text-xs font-normal">
@@ -597,7 +625,88 @@ export function InspectorSidebar({
                 </Tabs>
               </div>
 
-              {!isMobile && (
+              {isMobile ? (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-medium">Mobile size</Label>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {mobileDimensions.width} × {mobileDimensions.height}
+                      </span>
+                    </div>
+                    <Tabs
+                      value={activeMobilePreset}
+                      onValueChange={(val) => {
+                        const preset = MOBILE_SIZE_PRESETS.find(
+                          (p) => p.id === val
+                        );
+                        if (preset) {
+                          onChange({
+                            mobileWidth: preset.width,
+                            mobileHeight: preset.height,
+                          });
+                        }
+                      }}
+                    >
+                      <TabsList className="w-full grid grid-cols-3">
+                        {MOBILE_SIZE_PRESETS.map((preset) => (
+                          <TabsTrigger
+                            key={preset.id}
+                            value={preset.id}
+                            className="text-xs"
+                          >
+                            {preset.name}
+                          </TabsTrigger>
+                        ))}
+                      </TabsList>
+                    </Tabs>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-normal text-muted-foreground">
+                        Width
+                      </Label>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {mobileDimensions.width}px
+                      </span>
+                    </div>
+                    <Slider
+                      min={MOBILE_MIN_WIDTH}
+                      max={MOBILE_MAX_WIDTH}
+                      step={2}
+                      value={[mobileDimensions.width]}
+                      onValueChange={(val) =>
+                        onChange({
+                          mobileWidth: Array.isArray(val) ? val[0] : val,
+                        })
+                      }
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-normal text-muted-foreground">
+                        Height
+                      </Label>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {mobileDimensions.height}px
+                      </span>
+                    </div>
+                    <Slider
+                      min={MOBILE_MIN_HEIGHT}
+                      max={MOBILE_MAX_HEIGHT}
+                      step={4}
+                      value={[mobileDimensions.height]}
+                      onValueChange={(val) =>
+                        onChange({
+                          mobileHeight: Array.isArray(val) ? val[0] : val,
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+              ) : (
                 <div className="space-y-1.5">
                   <Label className="text-xs font-medium">Aspect ratio</Label>
                   <Tabs

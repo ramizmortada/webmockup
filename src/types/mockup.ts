@@ -20,6 +20,19 @@ export interface ScreenshotItem {
   dataUrl: string;
 }
 
+export interface MobileSizePreset {
+  id: "compact" | "standard" | "large";
+  name: string;
+  width: number;
+  height: number;
+}
+
+export const MOBILE_SIZE_PRESETS: MobileSizePreset[] = [
+  { id: "compact", name: "Compact", width: 360, height: 780 },
+  { id: "standard", name: "Standard", width: 390, height: 844 },
+  { id: "large", name: "Large", width: 430, height: 932 },
+];
+
 export interface MockupConfig {
   tabTitle: string;
   url: string;
@@ -38,10 +51,13 @@ export interface MockupConfig {
   shadow: ShadowLevel;
   aspectRatio: AspectPreset;
   showMobileFrame: boolean;
+  mobileWidth: number;
+  mobileHeight: number;
   mobileTime: string;
   mobileBattery: number;
   showDynamicIsland: boolean;
   showHomeIndicator: boolean;
+  autoStatusBarColor: boolean;
   exportScale: ExportScale;
   exportFormat: ExportFormat;
 }
@@ -135,10 +151,13 @@ export const DEFAULT_MOCKUP_CONFIG: MockupConfig = {
   shadow: "elevated",
   aspectRatio: "16:9",
   showMobileFrame: true,
+  mobileWidth: 390,
+  mobileHeight: 844,
   mobileTime: "9:41",
   mobileBattery: 100,
   showDynamicIsland: true,
   showHomeIndicator: true,
+  autoStatusBarColor: false,
   exportScale: 2,
   exportFormat: "png",
 };

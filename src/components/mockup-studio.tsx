@@ -27,10 +27,9 @@ import { ChromeBrowserFrame } from "@/components/chrome-browser-frame";
 import { ExportDialog } from "@/components/export-dialog";
 import { InspectorSidebar } from "@/components/inspector-sidebar";
 import {
+  getMobileScreenDimensions,
   MOBILE_BEZEL,
   MOBILE_BUTTON_OVERHANG,
-  MOBILE_SCREEN_HEIGHT,
-  MOBILE_SCREEN_WIDTH,
   MobileFrame,
 } from "@/components/mobile-frame";
 import { MonitorFrame } from "@/components/monitor-frame";
@@ -76,6 +75,8 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
   const [hydrated, setHydrated] = useState(false);
 
   const [isDragging, setIsDragging] = useState(false);
+  const [draggedShotId, setDraggedShotId] = useState<string | null>(null);
+  const [dragOverShotId, setDragOverShotId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [bulkProgress, setBulkProgress] = useState<{
     current: number;
@@ -390,13 +391,14 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
   const effectivePadding = showBg ? config.padding : 0;
   const isTransparentExport = !showBg || Boolean(activePreset?.isTransparent);
 
+  const mobileDimensions = getMobileScreenDimensions(config);
   const canonicalFrameWidth = isMobile
-    ? MOBILE_SCREEN_WIDTH +
+    ? mobileDimensions.width +
       (showMobileFrame ? (MOBILE_BEZEL + MOBILE_BUTTON_OVERHANG) * 2 : 0)
     : 1200;
   const canonicalTotalWidth = canonicalFrameWidth + effectivePadding * 2;
   const canonicalViewportHeight = isMobile
-    ? MOBILE_SCREEN_HEIGHT + (showMobileFrame ? MOBILE_BEZEL * 2 : 0)
+    ? mobileDimensions.height + (showMobileFrame ? MOBILE_BEZEL * 2 : 0)
     : config.aspectRatio === "4:3"
       ? canonicalFrameWidth * 0.75
       : config.aspectRatio === "1:1"
@@ -542,6 +544,7 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
               backgroundSize: "20px 20px",
             }}
             onDragOver={(e) => {
+              if (draggedShotId || !e.dataTransfer.types.includes("Files")) return;
               e.preventDefault();
               setIsDragging(true);
             }}
@@ -621,13 +624,82 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
               <div className="h-24 px-4 flex items-center gap-3">
               {activeProject.screenshots.map((shot, idx) => {
                 const isSelected = shot.id === activeScreenshot?.id;
+                const isDragged = shot.id === draggedShotId;
+                const isDragOver =
+                  shot.id === dragOverShotId && draggedShotId !== shot.id;
+                const draggedIdx = draggedShotId
+                  ? activeProject.screenshots.findIndex(
+                      (s) => s.id === draggedShotId
+                    )
+                  : -1;
+                const insertAfter = isDragOver && draggedIdx < idx;
+                const insertBefore = isDragOver && draggedIdx > idx;
                 return (
                   <div
                     key={shot.id}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", shot.id);
+                      setDraggedShotId(shot.id);
+                    }}
+                    onDragOver={(e) => {
+                      if (!draggedShotId || draggedShotId === shot.id) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dragOverShotId !== shot.id) {
+                        setDragOverShotId(shot.id);
+                      }
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                        setDragOverShotId((prev) =>
+                          prev === shot.id ? null : prev
+                        );
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const sourceId =
+                        draggedShotId ?? e.dataTransfer.getData("text/plain");
+                      if (sourceId && sourceId !== shot.id) {
+                        updateActiveProject((p) => {
+                          const list = [...p.screenshots];
+                          const fromIdx = list.findIndex(
+                            (s) => s.id === sourceId
+                          );
+                          const toIdx = list.findIndex((s) => s.id === shot.id);
+                          if (fromIdx === -1 || toIdx === -1) return p;
+                          const [moved] = list.splice(fromIdx, 1);
+                          list.splice(toIdx, 0, moved);
+                          return {
+                            ...p,
+                            screenshots: list,
+                          };
+                        });
+                      }
+                      setDraggedShotId(null);
+                      setDragOverShotId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedShotId(null);
+                      setDragOverShotId(null);
+                    }}
                     className={`group relative h-16 w-28 shrink-0 rounded-md border overflow-hidden transition-all ${
-                      isSelected
-                        ? "ring-2 ring-foreground ring-offset-2 ring-offset-background border-foreground"
-                        : "border-border hover:border-foreground/50 opacity-80 hover:opacity-100"
+                      isDragged ? "opacity-40 scale-95" : ""
+                    } ${
+                      insertBefore
+                        ? "border-l-2 border-l-foreground"
+                        : insertAfter
+                          ? "border-r-2 border-r-foreground"
+                          : ""
+                    } ${
+                      isDragOver
+                        ? "ring-2 ring-foreground/60 ring-offset-2 ring-offset-background"
+                        : isSelected
+                          ? "ring-2 ring-foreground ring-offset-2 ring-offset-background border-foreground"
+                          : "border-border hover:border-foreground/50 opacity-80 hover:opacity-100"
                     }`}
                   >
                     <button
@@ -638,14 +710,16 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
                           activeScreenshotId: shot.id,
                         }))
                       }
-                      className="w-full h-full block cursor-pointer"
+                      className="w-full h-full block cursor-grab active:cursor-grabbing"
                       aria-label={`Select screenshot ${shot.name}`}
+                      title="Click to select, drag to reorder"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={shot.dataUrl}
                         alt={shot.name}
-                        className="w-full h-full object-cover"
+                        draggable={false}
+                        className="w-full h-full object-cover pointer-events-none"
                       />
                     </button>
                     <span className="absolute bottom-1 left-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white leading-none pointer-events-none">

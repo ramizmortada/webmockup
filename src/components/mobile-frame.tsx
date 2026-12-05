@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { MockupConfig, SHADOW_STYLES } from "@/types/mockup";
 
@@ -15,8 +15,111 @@ const MOBILE_FONT_FAMILY =
 
 export const MOBILE_SCREEN_WIDTH = 390;
 export const MOBILE_SCREEN_HEIGHT = 844;
+export const MOBILE_MIN_WIDTH = 320;
+export const MOBILE_MAX_WIDTH = 540;
+export const MOBILE_MIN_HEIGHT = 560;
+export const MOBILE_MAX_HEIGHT = 1100;
 export const MOBILE_BEZEL = 10;
 export const MOBILE_BUTTON_OVERHANG = 3;
+
+export function getMobileScreenDimensions(
+  config: Pick<MockupConfig, "mobileWidth" | "mobileHeight">
+) {
+  const width = Math.max(
+    MOBILE_MIN_WIDTH,
+    Math.min(MOBILE_MAX_WIDTH, config.mobileWidth ?? MOBILE_SCREEN_WIDTH)
+  );
+  const height = Math.max(
+    MOBILE_MIN_HEIGHT,
+    Math.min(MOBILE_MAX_HEIGHT, config.mobileHeight ?? MOBILE_SCREEN_HEIGHT)
+  );
+  return { width, height };
+}
+
+interface ExtractedTopColor {
+  imageUrl: string;
+  background: string;
+  isDarkBg: boolean;
+}
+
+const topColorCache = new Map<string, ExtractedTopColor>();
+
+function extractProminentTopColor(
+  imageUrl: string,
+  onResult: (result: ExtractedTopColor) => void
+): () => void {
+  let cancelled = false;
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    if (cancelled) return;
+    try {
+      const sampleW = 64;
+      const sampleH = 12;
+      const canvas = document.createElement("canvas");
+      canvas.width = sampleW;
+      canvas.height = sampleH;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      const sourceH = Math.max(1, Math.round(img.naturalHeight * 0.08));
+      ctx.drawImage(img, 0, 0, img.naturalWidth, sourceH, 0, 0, sampleW, sampleH);
+      const { data } = ctx.getImageData(0, 0, sampleW, sampleH);
+
+      const buckets = new Map<
+        number,
+        { count: number; r: number; g: number; b: number }
+      >();
+
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 128) continue;
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+        const existing = buckets.get(key);
+        if (existing) {
+          existing.count += 1;
+          existing.r += r;
+          existing.g += g;
+          existing.b += b;
+        } else {
+          buckets.set(key, { count: 1, r, g, b });
+        }
+      }
+
+      if (buckets.size === 0) return;
+
+      let best: { count: number; r: number; g: number; b: number } | null = null;
+      for (const bucket of buckets.values()) {
+        if (!best || bucket.count > best.count) {
+          best = bucket;
+        }
+      }
+      if (!best) return;
+
+      const avgR = Math.round(best.r / best.count);
+      const avgG = Math.round(best.g / best.count);
+      const avgB = Math.round(best.b / best.count);
+      const luminance = (0.299 * avgR + 0.587 * avgG + 0.114 * avgB) / 255;
+
+      const result: ExtractedTopColor = {
+        imageUrl,
+        background: `rgb(${avgR}, ${avgG}, ${avgB})`,
+        isDarkBg: luminance < 0.55,
+      };
+      topColorCache.set(imageUrl, result);
+      onResult(result);
+    } catch {
+      // Ignore canvas taint or decode errors
+    }
+  };
+  img.src = imageUrl;
+
+  return () => {
+    cancelled = true;
+  };
+}
 
 export function MobileFrame({
   config,
@@ -28,16 +131,37 @@ export function MobileFrame({
   const showHardwareFrame = config.showMobileFrame ?? true;
   const showDynamicIsland = config.showDynamicIsland ?? true;
   const showHomeIndicator = config.showHomeIndicator ?? true;
+  const autoStatusBarColor = config.autoStatusBarColor ?? false;
   const timeText = config.mobileTime?.trim() || "9:41";
   const batteryLevel = Math.max(5, Math.min(100, config.mobileBattery ?? 100));
+  const { width: screenWidth, height: screenHeight } =
+    getMobileScreenDimensions(config);
 
+  const [extractedColor, setExtractedColor] =
+    useState<ExtractedTopColor | null>(null);
+
+  useEffect(() => {
+    if (!autoStatusBarColor || !imageUrl) return;
+    if (topColorCache.has(imageUrl)) return;
+    return extractProminentTopColor(imageUrl, setExtractedColor);
+  }, [autoStatusBarColor, imageUrl]);
+
+  const resolvedTopColor =
+    autoStatusBarColor && imageUrl
+      ? (topColorCache.get(imageUrl) ??
+        (extractedColor?.imageUrl === imageUrl ? extractedColor : null))
+      : null;
+
+  const statusIsDark = resolvedTopColor ? resolvedTopColor.isDarkBg : isDark;
   const screenBg = isDark ? "#000000" : "#ffffff";
-  const statusFg = isDark ? "#ffffff" : "#0f172a";
+  const statusFg = statusIsDark ? "#ffffff" : "#0f172a";
+  const statusBorderColor = statusIsDark
+    ? "rgba(255,255,255,0.45)"
+    : "rgba(15,23,42,0.4)";
   const homeIndicatorColor = isDark
     ? "rgba(255, 255, 255, 0.32)"
     : "rgba(15, 23, 42, 0.28)";
-  const batteryFillColor =
-    batteryLevel <= 20 ? "#ef4444" : isDark ? "#ffffff" : "#0f172a";
+  const batteryFillColor = batteryLevel <= 20 ? "#ef4444" : statusFg;
 
   const fitClass =
     config.imageFit === "cover"
@@ -50,8 +174,8 @@ export function MobileFrame({
     <div
       className="relative flex flex-col overflow-hidden select-none"
       style={{
-        width: `${MOBILE_SCREEN_WIDTH}px`,
-        height: `${MOBILE_SCREEN_HEIGHT}px`,
+        width: `${screenWidth}px`,
+        height: `${screenHeight}px`,
         borderRadius: showHardwareFrame ? "34px" : `${config.borderRadius}px`,
         backgroundColor: screenBg,
         fontFamily: MOBILE_FONT_FAMILY,
@@ -66,8 +190,11 @@ export function MobileFrame({
     >
       {/* iOS / Mobile Status Bar */}
       <div
-        className="relative h-[50px] px-6 flex items-center justify-between shrink-0 z-10"
-        style={{ color: statusFg }}
+        className="relative h-[50px] px-6 flex items-center justify-between shrink-0 z-10 transition-colors"
+        style={{
+          color: statusFg,
+          backgroundColor: resolvedTopColor?.background,
+        }}
       >
         {/* Time */}
         <span className="text-[15px] font-semibold tracking-[-0.02em] tabular-nums leading-none w-[54px]">
@@ -149,7 +276,7 @@ export function MobileFrame({
             <div
               className="w-[23px] h-[11.5px] rounded-[3.5px] p-[1.5px] flex items-center"
               style={{
-                border: `1.25px solid ${isDark ? "rgba(255,255,255,0.45)" : "rgba(15,23,42,0.4)"}`,
+                border: `1.25px solid ${statusBorderColor}`,
               }}
             >
               <div
@@ -163,9 +290,7 @@ export function MobileFrame({
             <div
               className="w-[1.5px] h-[4px] rounded-r-[1px]"
               style={{
-                backgroundColor: isDark
-                  ? "rgba(255,255,255,0.45)"
-                  : "rgba(15,23,42,0.4)",
+                backgroundColor: statusBorderColor,
               }}
             />
           </div>
