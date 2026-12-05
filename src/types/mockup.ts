@@ -39,6 +39,7 @@ export interface MockupConfig {
   faviconUrl: string | null;
   theme: BrowserTheme;
   deviceFrame: DeviceFrame;
+  desktopFrame?: "browser" | "monitor";
   imageFit: ImageFit;
   showTrafficLights: boolean;
   showNavControls: boolean;
@@ -68,6 +69,8 @@ export interface MockupProject {
   config: MockupConfig;
   screenshots: ScreenshotItem[];
   activeScreenshotId: string | null;
+  mobileScreenshots?: ScreenshotItem[];
+  activeMobileScreenshotId?: string | null;
   updatedAt: number;
 }
 
@@ -139,6 +142,7 @@ export const DEFAULT_MOCKUP_CONFIG: MockupConfig = {
   faviconUrl: null,
   theme: "light",
   deviceFrame: "browser",
+  desktopFrame: "browser",
   imageFit: "contain",
   showTrafficLights: true,
   showNavControls: true,
@@ -172,6 +176,8 @@ export const INITIAL_PROJECT: MockupProject = {
   },
   screenshots: [],
   activeScreenshotId: null,
+  mobileScreenshots: [],
+  activeMobileScreenshotId: null,
   updatedAt: 0,
 };
 
@@ -192,6 +198,8 @@ export function createDefaultProject(
     },
     screenshots: [],
     activeScreenshotId: null,
+    mobileScreenshots: [],
+    activeMobileScreenshotId: null,
     updatedAt: Date.now(),
   };
 }

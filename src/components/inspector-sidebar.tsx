@@ -56,8 +56,11 @@ export function InspectorSidebar({
   onDeleteProject,
   onReset,
 }: InspectorSidebarProps) {
-  const { config, screenshots } = project;
+  const { config } = project;
   const isMobile = config.deviceFrame === "mobile";
+  const screenshots = isMobile
+    ? (project.mobileScreenshots ?? [])
+    : project.screenshots;
   const showMobileFrame = config.showMobileFrame ?? true;
   const mobileDimensions = getMobileScreenDimensions(config);
   const activeMobilePreset =
@@ -431,38 +434,35 @@ export function InspectorSidebar({
           <TabsContent value="canvas" className="mt-0 space-y-5">
             {/* Device Frame */}
             <div className="space-y-2.5">
-              <Label className="text-xs font-medium">Frame style</Label>
-              <Tabs
-                value={
-                  config.deviceFrame === "mobile"
-                    ? "mobile"
-                    : config.deviceFrame === "monitor" ||
-                        (config.deviceFrame as string) === "laptop"
-                      ? "monitor"
-                      : "browser"
-                }
-                onValueChange={(val) =>
-                  onChange({ deviceFrame: val as DeviceFrame })
-                }
-              >
-                <TabsList className="w-full grid grid-cols-3">
-                  <TabsTrigger value="browser" className="text-xs">
-                    Browser
-                  </TabsTrigger>
-                  <TabsTrigger value="monitor" className="text-xs">
-                    Monitor
-                  </TabsTrigger>
-                  <TabsTrigger value="mobile" className="text-xs">
-                    Mobile
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-
-              {isMobile && (
-                <div className="flex items-center justify-between pt-1">
+              {!isMobile ? (
+                <>
+                  <Label className="text-xs font-medium">Desktop frame</Label>
+                  <Tabs
+                    value={
+                      config.deviceFrame === "monitor" ||
+                      (config.deviceFrame as string) === "laptop"
+                        ? "monitor"
+                        : "browser"
+                    }
+                    onValueChange={(val) =>
+                      onChange({ deviceFrame: val as DeviceFrame })
+                    }
+                  >
+                    <TabsList className="w-full grid grid-cols-2">
+                      <TabsTrigger value="browser" className="text-xs">
+                        Browser
+                      </TabsTrigger>
+                      <TabsTrigger value="monitor" className="text-xs">
+                        Monitor
+                      </TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                </>
+              ) : (
+                <div className="flex items-center justify-between">
                   <Label
                     htmlFor="canvas-mobile-frame"
-                    className="text-xs font-normal"
+                    className="text-xs font-medium"
                   >
                     Mobile hardware frame
                   </Label>

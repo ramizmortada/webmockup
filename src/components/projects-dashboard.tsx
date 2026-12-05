@@ -113,10 +113,19 @@ export function ProjectsDashboard() {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {projects.map((project) => {
+              const mobileShots = project.mobileScreenshots ?? [];
+              const desktopShots = project.screenshots;
+              const isMobileProject = project.config.deviceFrame === "mobile";
+              const primaryShots = isMobileProject ? mobileShots : desktopShots;
+              const primaryActiveId = isMobileProject
+                ? project.activeMobileScreenshotId
+                : project.activeScreenshotId;
+              const fallbackShots = isMobileProject ? desktopShots : mobileShots;
               const coverShot =
-                project.screenshots.find(
-                  (s) => s.id === project.activeScreenshotId
-                ) ?? project.screenshots[0];
+                primaryShots.find((s) => s.id === primaryActiveId) ??
+                primaryShots[0] ??
+                fallbackShots[0];
+              const totalScreenshots = desktopShots.length + mobileShots.length;
               const isDark = project.config.theme === "dark";
 
               return (
@@ -221,8 +230,8 @@ export function ProjectsDashboard() {
                     <div className="flex items-center gap-1.5">
                       <Images className="w-3.5 h-3.5" />
                       <span>
-                        {project.screenshots.length}{" "}
-                        {project.screenshots.length === 1
+                        {totalScreenshots}{" "}
+                        {totalScreenshots === 1
                           ? "screenshot"
                           : "screenshots"}
                       </span>

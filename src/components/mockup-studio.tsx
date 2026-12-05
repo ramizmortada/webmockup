@@ -10,6 +10,8 @@ import {
   Download,
   FolderPlus,
   ImagePlus,
+  Monitor,
+  Smartphone,
   Trash2,
   Upload,
   X,
@@ -23,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ChromeBrowserFrame } from "@/components/chrome-browser-frame";
 import { ExportDialog } from "@/components/export-dialog";
 import { InspectorSidebar } from "@/components/inspector-sidebar";
@@ -129,11 +132,18 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
 
   const matchedProject = projects.find((p) => p.id === projectId);
   const activeProject = matchedProject ?? projects[0];
+  const activeIsMobile = activeProject.config.deviceFrame === "mobile";
+  const desktopScreenshots = activeProject.screenshots;
+  const mobileScreenshots = activeProject.mobileScreenshots ?? [];
+  const modeScreenshots = activeIsMobile
+    ? mobileScreenshots
+    : desktopScreenshots;
+  const modeActiveScreenshotId = activeIsMobile
+    ? (activeProject.activeMobileScreenshotId ?? null)
+    : activeProject.activeScreenshotId;
   const activeScreenshot =
-    activeProject.screenshots.find(
-      (s) => s.id === activeProject.activeScreenshotId
-    ) ??
-    activeProject.screenshots[0] ??
+    modeScreenshots.find((s) => s.id === modeActiveScreenshotId) ??
+    modeScreenshots[0] ??
     null;
 
   const updateActiveProject = useCallback(
@@ -151,10 +161,20 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
 
   const updateConfig = useCallback(
     (patch: Partial<MockupConfig>) => {
-      updateActiveProject((p) => ({
-        ...p,
-        config: { ...p.config, ...patch },
-      }));
+      updateActiveProject((p) => {
+        const nextDesktopFrame =
+          patch.deviceFrame === "browser" || patch.deviceFrame === "monitor"
+            ? patch.deviceFrame
+            : p.config.desktopFrame;
+        return {
+          ...p,
+          config: {
+            ...p.config,
+            ...patch,
+            ...(nextDesktopFrame ? { desktopFrame: nextDesktopFrame } : {}),
+          },
+        };
+      });
     },
     [updateActiveProject]
   );
@@ -177,11 +197,20 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
             dataUrl: await fileToDataUrl(file),
           }))
         );
-        updateActiveProject((p) => ({
-          ...p,
-          screenshots: [...p.screenshots, ...items],
-          activeScreenshotId: items[0].id,
-        }));
+        updateActiveProject((p) => {
+          if (p.config.deviceFrame === "mobile") {
+            return {
+              ...p,
+              mobileScreenshots: [...(p.mobileScreenshots ?? []), ...items],
+              activeMobileScreenshotId: items[0].id,
+            };
+          }
+          return {
+            ...p,
+            screenshots: [...p.screenshots, ...items],
+            activeScreenshotId: items[0].id,
+          };
+        });
       } catch {
         setErrorMsg("Could not read one or more image files.");
       }
@@ -297,17 +326,17 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
   };
 
   const handleBulkExportZip = async () => {
-    if (activeProject.screenshots.length === 0) return;
+    if (modeScreenshots.length === 0) return;
     setExporting(true);
     setErrorMsg(null);
-    const total = activeProject.screenshots.length;
+    const total = modeScreenshots.length;
     const format = activeProject.config.exportFormat ?? "png";
     setBulkProgress({ current: 0, total });
 
     try {
       const zip = new JSZip();
       for (let i = 0; i < total; i++) {
-        const shot = activeProject.screenshots[i];
+        const shot = modeScreenshots[i];
         setBulkProgress({ current: i + 1, total });
         setBulkImageUrl(shot.dataUrl);
 
@@ -477,13 +506,17 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
             >
               <SelectTrigger className="h-8 w-[160px] sm:w-[210px] text-xs font-medium">
                 <SelectValue>
-                  {activeProject.name} ({activeProject.screenshots.length})
+                  {activeProject.name} (
+                  {desktopScreenshots.length + mobileScreenshots.length})
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {projects.map((proj) => (
                   <SelectItem key={proj.id} value={proj.id} className="text-xs">
-                    {proj.name} ({proj.screenshots.length})
+                    {proj.name} (
+                    {proj.screenshots.length +
+                      (proj.mobileScreenshots?.length ?? 0)}
+                    )
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -514,6 +547,37 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
             )}
           </div>
         </div>
+
+        {/* Desktop / Mobile Mode Switcher */}
+        <Tabs
+          value={isMobile ? "mobile" : "desktop"}
+          onValueChange={(val) => {
+            if (val === "mobile") {
+              updateConfig({ deviceFrame: "mobile" });
+            } else {
+              updateConfig({
+                deviceFrame: config.desktopFrame ?? "browser",
+              });
+            }
+          }}
+        >
+          <TabsList className="h-8">
+            <TabsTrigger value="desktop" className="text-xs px-2.5 gap-1.5">
+              <Monitor className="w-3.5 h-3.5" />
+              <span>Desktop</span>
+              <span className="text-[10px] text-muted-foreground tabular-nums">
+                ({desktopScreenshots.length})
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="mobile" className="text-xs px-2.5 gap-1.5">
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>Mobile</span>
+              <span className="text-[10px] text-muted-foreground tabular-nums">
+                ({mobileScreenshots.length})
+              </span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         <div className="flex items-center gap-2 shrink-0">
           <ThemeToggle />
@@ -619,18 +683,16 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
           </main>
 
           {/* Multi-Screenshot Filmstrip */}
-          {activeProject.screenshots.length > 0 && (
+          {modeScreenshots.length > 0 && (
             <ScrollArea className="h-24 shrink-0 border-t bg-background">
               <div className="h-24 px-4 flex items-center gap-3">
-              {activeProject.screenshots.map((shot, idx) => {
+              {modeScreenshots.map((shot, idx) => {
                 const isSelected = shot.id === activeScreenshot?.id;
                 const isDragged = shot.id === draggedShotId;
                 const isDragOver =
                   shot.id === dragOverShotId && draggedShotId !== shot.id;
                 const draggedIdx = draggedShotId
-                  ? activeProject.screenshots.findIndex(
-                      (s) => s.id === draggedShotId
-                    )
+                  ? modeScreenshots.findIndex((s) => s.id === draggedShotId)
                   : -1;
                 const insertAfter = isDragOver && draggedIdx < idx;
                 const insertBefore = isDragOver && draggedIdx > idx;
@@ -665,7 +727,12 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
                         draggedShotId ?? e.dataTransfer.getData("text/plain");
                       if (sourceId && sourceId !== shot.id) {
                         updateActiveProject((p) => {
-                          const list = [...p.screenshots];
+                          const isMobileMode = p.config.deviceFrame === "mobile";
+                          const list = [
+                            ...(isMobileMode
+                              ? (p.mobileScreenshots ?? [])
+                              : p.screenshots),
+                          ];
                           const fromIdx = list.findIndex(
                             (s) => s.id === sourceId
                           );
@@ -673,10 +740,9 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
                           if (fromIdx === -1 || toIdx === -1) return p;
                           const [moved] = list.splice(fromIdx, 1);
                           list.splice(toIdx, 0, moved);
-                          return {
-                            ...p,
-                            screenshots: list,
-                          };
+                          return isMobileMode
+                            ? { ...p, mobileScreenshots: list }
+                            : { ...p, screenshots: list };
                         });
                       }
                       setDraggedShotId(null);
@@ -705,10 +771,11 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
                     <button
                       type="button"
                       onClick={() =>
-                        updateActiveProject((p) => ({
-                          ...p,
-                          activeScreenshotId: shot.id,
-                        }))
+                        updateActiveProject((p) =>
+                          p.config.deviceFrame === "mobile"
+                            ? { ...p, activeMobileScreenshotId: shot.id }
+                            : { ...p, activeScreenshotId: shot.id }
+                        )
                       }
                       className="w-full h-full block cursor-grab active:cursor-grabbing"
                       aria-label={`Select screenshot ${shot.name}`}
@@ -730,6 +797,19 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
                       onClick={(e) => {
                         e.stopPropagation();
                         updateActiveProject((p) => {
+                          if (p.config.deviceFrame === "mobile") {
+                            const remaining = (
+                              p.mobileScreenshots ?? []
+                            ).filter((s) => s.id !== shot.id);
+                            return {
+                              ...p,
+                              mobileScreenshots: remaining,
+                              activeMobileScreenshotId:
+                                p.activeMobileScreenshotId === shot.id
+                                  ? (remaining[0]?.id ?? null)
+                                  : p.activeMobileScreenshotId,
+                            };
+                          }
                           const remaining = p.screenshots.filter(
                             (s) => s.id !== shot.id
                           );
@@ -777,11 +857,19 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
           onUploadClick={() => fileInputRef.current?.click()}
           onFaviconUploadClick={() => faviconInputRef.current?.click()}
           onClearScreenshots={() =>
-            updateActiveProject((p) => ({
-              ...p,
-              screenshots: [],
-              activeScreenshotId: null,
-            }))
+            updateActiveProject((p) =>
+              p.config.deviceFrame === "mobile"
+                ? {
+                    ...p,
+                    mobileScreenshots: [],
+                    activeMobileScreenshotId: null,
+                  }
+                : {
+                    ...p,
+                    screenshots: [],
+                    activeScreenshotId: null,
+                  }
+            )
           }
           onDeleteProject={handleDeleteProject}
           onReset={() => updateConfig(DEFAULT_MOCKUP_CONFIG)}
@@ -794,7 +882,7 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
           if (!exporting) setShowExportDialog(false);
         }}
         config={config}
-        screenshotCount={activeProject.screenshots.length}
+        screenshotCount={modeScreenshots.length}
         exporting={exporting}
         copied={copied}
         bulkProgress={bulkProgress}

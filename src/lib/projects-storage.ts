@@ -43,6 +43,32 @@ async function idbSet<T>(key: string, value: T): Promise<void> {
   });
 }
 
+function migrateProjectToDualMode(project: MockupProject): MockupProject {
+  // Already in dual-mode format
+  if (project.mobileScreenshots !== undefined) {
+    return project;
+  }
+
+  const desktopFrame =
+    project.config.deviceFrame === "monitor" ||
+    (project.config.deviceFrame as string) === "laptop"
+      ? "monitor"
+      : "browser";
+
+  return {
+    ...project,
+    config: {
+      ...project.config,
+      deviceFrame: "mobile",
+      desktopFrame: project.config.desktopFrame ?? desktopFrame,
+    },
+    screenshots: [],
+    activeScreenshotId: null,
+    mobileScreenshots: project.screenshots ?? [],
+    activeMobileScreenshotId: project.activeScreenshotId ?? null,
+  };
+}
+
 export function loadProjects(): MockupProject[] {
   if (typeof window === "undefined") return [INITIAL_PROJECT];
   try {
@@ -50,7 +76,7 @@ export function loadProjects(): MockupProject[] {
     if (raw) {
       const parsed = JSON.parse(raw) as { projects?: MockupProject[] };
       if (Array.isArray(parsed.projects)) {
-        return parsed.projects;
+        return parsed.projects.map(migrateProjectToDualMode);
       }
     }
   } catch {
@@ -85,7 +111,7 @@ export async function loadProjectsAsync(): Promise<MockupProject[]> {
   try {
     const fromIdb = await idbGet<MockupProject[]>(IDB_KEY);
     if (Array.isArray(fromIdb)) {
-      return fromIdb;
+      return fromIdb.map(migrateProjectToDualMode);
     }
   } catch {
     // Fall back to localStorage if IndexedDB is unavailable
