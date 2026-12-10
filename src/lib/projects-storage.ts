@@ -1,4 +1,8 @@
-import { INITIAL_PROJECT, MockupProject } from "@/types/mockup";
+import {
+  getUniqueProjectSlug,
+  INITIAL_PROJECT,
+  MockupProject,
+} from "@/types/mockup";
 
 export const PROJECTS_STORAGE_KEY = "mockup-studio-projects-v1";
 const IDB_NAME = "mockup-studio-db";
@@ -44,29 +48,51 @@ async function idbSet<T>(key: string, value: T): Promise<void> {
 }
 
 function migrateProjectToDualMode(project: MockupProject): MockupProject {
-  // Already in dual-mode format
-  if (project.mobileScreenshots !== undefined) {
-    return project;
-  }
-
-  const desktopFrame =
+  const inferredMonitor =
     project.config.deviceFrame === "monitor" ||
-    (project.config.deviceFrame as string) === "laptop"
-      ? "monitor"
-      : "browser";
+    (project.config.deviceFrame as string) === "laptop" ||
+    project.config.desktopFrame === "monitor";
 
-  return {
+  const withFrameFlags: MockupProject = {
     ...project,
     config: {
       ...project.config,
+      showMonitorFrame: project.config.showMonitorFrame ?? inferredMonitor,
+      showBrowserFrame: project.config.showBrowserFrame ?? true,
+    },
+  };
+
+  // Already in dual-mode format
+  if (withFrameFlags.mobileScreenshots !== undefined) {
+    return withFrameFlags;
+  }
+
+  const desktopFrame = inferredMonitor ? "monitor" : "browser";
+
+  return {
+    ...withFrameFlags,
+    config: {
+      ...withFrameFlags.config,
       deviceFrame: "mobile",
-      desktopFrame: project.config.desktopFrame ?? desktopFrame,
+      desktopFrame: withFrameFlags.config.desktopFrame ?? desktopFrame,
     },
     screenshots: [],
     activeScreenshotId: null,
     mobileScreenshots: project.screenshots ?? [],
     activeMobileScreenshotId: project.activeScreenshotId ?? null,
   };
+}
+
+function ensureProjectSlugs(projects: MockupProject[]): MockupProject[] {
+  const result: MockupProject[] = [];
+  for (const project of projects) {
+    const hasSlug = typeof project.slug === "string" && project.slug.trim().length > 0;
+    const slug = hasSlug
+      ? getUniqueProjectSlug(project.slug, result, project.id)
+      : getUniqueProjectSlug(project.name || "project", result, project.id);
+    result.push(slug === project.slug ? project : { ...project, slug });
+  }
+  return result;
 }
 
 export function loadProjects(): MockupProject[] {
@@ -76,7 +102,7 @@ export function loadProjects(): MockupProject[] {
     if (raw) {
       const parsed = JSON.parse(raw) as { projects?: MockupProject[] };
       if (Array.isArray(parsed.projects)) {
-        return parsed.projects.map(migrateProjectToDualMode);
+        return ensureProjectSlugs(parsed.projects.map(migrateProjectToDualMode));
       }
     }
   } catch {
@@ -111,7 +137,7 @@ export async function loadProjectsAsync(): Promise<MockupProject[]> {
   try {
     const fromIdb = await idbGet<MockupProject[]>(IDB_KEY);
     if (Array.isArray(fromIdb)) {
-      return fromIdb.map(migrateProjectToDualMode);
+      return ensureProjectSlugs(fromIdb.map(migrateProjectToDualMode));
     }
   } catch {
     // Fall back to localStorage if IndexedDB is unavailable

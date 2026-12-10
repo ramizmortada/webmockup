@@ -4,7 +4,6 @@ import React from "react";
 import {
   BACKDROP_PRESETS,
   AspectPreset,
-  DeviceFrame,
   ImageFit,
   MOBILE_SIZE_PRESETS,
   MockupConfig,
@@ -62,6 +61,11 @@ export function InspectorSidebar({
     ? (project.mobileScreenshots ?? [])
     : project.screenshots;
   const showMobileFrame = config.showMobileFrame ?? true;
+  const showMonitorFrame =
+    config.showMonitorFrame ??
+    (config.deviceFrame === "monitor" ||
+      (config.deviceFrame as string) === "laptop");
+  const showBrowserFrame = config.showBrowserFrame ?? true;
   const mobileDimensions = getMobileScreenDimensions(config);
   const activeMobilePreset =
     MOBILE_SIZE_PRESETS.find(
@@ -92,19 +96,24 @@ export function InspectorSidebar({
         </Tooltip>
       </div>
 
-      <Tabs defaultValue="content" className="flex-1 flex flex-col min-h-0">
+      <Tabs defaultValue="project" className="flex-1 flex flex-col min-h-0">
         <div className="px-4 pt-3">
-          <TabsList className="w-full grid grid-cols-2">
-            <TabsTrigger value="content">
-              {isMobile ? "Project & Mobile" : "Project & Browser"}
+          <TabsList className="w-full grid grid-cols-3">
+            <TabsTrigger value="project" className="text-xs">
+              Project
             </TabsTrigger>
-            <TabsTrigger value="canvas">Canvas</TabsTrigger>
+            <TabsTrigger value="device" className="text-xs">
+              {isMobile ? "Mobile" : "Browser"}
+            </TabsTrigger>
+            <TabsTrigger value="canvas" className="text-xs">
+              Canvas
+            </TabsTrigger>
           </TabsList>
         </div>
 
         <ScrollArea className="flex-1 min-h-0">
           <div className="px-4 py-4">
-          <TabsContent value="content" className="mt-0 space-y-5">
+          <TabsContent value="project" className="mt-0 space-y-5">
             {/* Screenshots Section */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
@@ -163,93 +172,136 @@ export function InspectorSidebar({
 
             <Separator />
 
-            {/* Project Identity: Name, Tab Title, URL, Favicon */}
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="project-name" className="text-xs font-medium">
-                  Project name
-                </Label>
-                <Input
-                  id="project-name"
-                  value={project.name}
-                  onChange={(e) => onProjectNameChange(e.target.value)}
-                  placeholder={isMobile ? "My Mobile App" : "My Web App"}
-                  className="h-8 text-xs"
-                />
-              </div>
-
-              {!isMobile && (
-                <>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="tab-title" className="text-xs font-medium">
-                      Tab title
-                    </Label>
-                    <Input
-                      id="tab-title"
-                      value={config.tabTitle}
-                      onChange={(e) => onChange({ tabTitle: e.target.value })}
-                      placeholder="New Tab"
-                      className="h-8 text-xs"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="address-url" className="text-xs font-medium">
-                      Address bar URL
-                    </Label>
-                    <Input
-                      id="address-url"
-                      value={config.url}
-                      onChange={(e) => onChange({ url: e.target.value })}
-                      placeholder="https://yourapp.com"
-                      className="h-8 text-xs font-mono"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between pt-0.5">
-                    <div className="flex items-center gap-2">
-                      <Label className="text-xs font-medium">Favicon</Label>
-                      {config.faviconUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={config.faviconUrl}
-                          alt="Current favicon"
-                          className="w-4 h-4 rounded-[3px] object-contain border"
-                        />
-                      ) : (
-                        <span className="w-4 h-4 rounded-[3px] bg-muted flex items-center justify-center border">
-                          <Globe className="w-2.5 h-2.5 text-muted-foreground" />
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {config.faviconUrl && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 px-2 text-xs text-muted-foreground"
-                          onClick={() => onChange({ faviconUrl: null })}
-                        >
-                          Remove
-                        </Button>
-                      )}
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-7 px-2.5 text-xs"
-                        onClick={onFaviconUploadClick}
-                      >
-                        {config.faviconUrl ? "Change" : "Upload icon"}
-                      </Button>
-                    </div>
-                  </div>
-                </>
-              )}
+            {/* Project Name */}
+            <div className="space-y-1.5">
+              <Label htmlFor="project-name" className="text-xs font-medium">
+                Project name
+              </Label>
+              <Input
+                id="project-name"
+                value={project.name}
+                onChange={(e) => onProjectNameChange(e.target.value)}
+                placeholder={isMobile ? "My Mobile App" : "My Web App"}
+                className="h-8 text-xs"
+              />
             </div>
 
-            <Separator />
+            {canDeleteProject && (
+              <>
+                <Separator />
+                <div className="pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="w-full text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
+                    onClick={onDeleteProject}
+                  >
+                    <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+                    Delete project
+                  </Button>
+                </div>
+              </>
+            )}
+          </TabsContent>
+
+          <TabsContent value="device" className="mt-0 space-y-5">
+            {!isMobile && (
+              <>
+                <div className="flex items-center justify-between">
+                  <Label
+                    htmlFor="device-browser-frame"
+                    className="text-xs font-medium"
+                  >
+                    Browser frame
+                  </Label>
+                  <Switch
+                    id="device-browser-frame"
+                    checked={showBrowserFrame}
+                    onCheckedChange={(checked) =>
+                      onChange({ showBrowserFrame: checked })
+                    }
+                  />
+                </div>
+
+                {showBrowserFrame && (
+                  <>
+                    <Separator />
+
+                    {/* Browser Identity: Tab Title, URL, Favicon */}
+                    <div className="space-y-3">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="tab-title" className="text-xs font-medium">
+                          Tab title
+                        </Label>
+                        <Input
+                          id="tab-title"
+                          value={config.tabTitle}
+                          onChange={(e) => onChange({ tabTitle: e.target.value })}
+                          placeholder="New Tab"
+                          className="h-8 text-xs"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="address-url" className="text-xs font-medium">
+                          Address bar URL
+                        </Label>
+                        <Input
+                          id="address-url"
+                          value={config.url}
+                          onChange={(e) => onChange({ url: e.target.value })}
+                          placeholder="https://yourapp.com"
+                          className="h-8 text-xs font-mono"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between pt-0.5">
+                        <div className="flex items-center gap-2">
+                          <Label className="text-xs font-medium">Favicon</Label>
+                          {config.faviconUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={config.faviconUrl}
+                              alt="Current favicon"
+                              className="w-4 h-4 rounded-[3px] object-contain border"
+                            />
+                          ) : (
+                            <span className="w-4 h-4 rounded-[3px] bg-muted flex items-center justify-center border">
+                              <Globe className="w-2.5 h-2.5 text-muted-foreground" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {config.faviconUrl && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-xs text-muted-foreground"
+                              onClick={() => onChange({ faviconUrl: null })}
+                            >
+                              Remove
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2.5 text-xs"
+                            onClick={onFaviconUploadClick}
+                          >
+                            {config.faviconUrl ? "Change" : "Upload icon"}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <Separator />
+                  </>
+                )}
+              </>
+            )}
 
             {isMobile ? (
               /* Mobile Status Bar & Frame Controls */
@@ -355,7 +407,7 @@ export function InspectorSidebar({
                   />
                 </div>
               </div>
-            ) : (
+            ) : showBrowserFrame ? (
               /* Chrome Appearance */
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
@@ -410,53 +462,50 @@ export function InspectorSidebar({
                   />
                 </div>
               </div>
-            )}
-
-            {canDeleteProject && (
-              <>
-                <Separator />
-                <div className="pt-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="w-full text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
-                    onClick={onDeleteProject}
-                  >
-                    <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-                    Delete project
-                  </Button>
-                </div>
-              </>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Browser frame is turned off. Enable it above to customize the
+                tab title, URL, favicon, and Chrome controls.
+              </p>
             )}
           </TabsContent>
 
           <TabsContent value="canvas" className="mt-0 space-y-5">
             {/* Device Frame */}
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {!isMobile ? (
                 <>
-                  <Label className="text-xs font-medium">Desktop frame</Label>
-                  <Tabs
-                    value={
-                      config.deviceFrame === "monitor" ||
-                      (config.deviceFrame as string) === "laptop"
-                        ? "monitor"
-                        : "browser"
-                    }
-                    onValueChange={(val) =>
-                      onChange({ deviceFrame: val as DeviceFrame })
-                    }
-                  >
-                    <TabsList className="w-full grid grid-cols-2">
-                      <TabsTrigger value="browser" className="text-xs">
-                        Browser
-                      </TabsTrigger>
-                      <TabsTrigger value="monitor" className="text-xs">
-                        Monitor
-                      </TabsTrigger>
-                    </TabsList>
-                  </Tabs>
+                  <Label className="text-xs font-medium">Desktop frames</Label>
+                  <div className="flex items-center justify-between">
+                    <Label
+                      htmlFor="canvas-monitor-frame"
+                      className="text-xs font-normal"
+                    >
+                      Monitor frame
+                    </Label>
+                    <Switch
+                      id="canvas-monitor-frame"
+                      checked={showMonitorFrame}
+                      onCheckedChange={(checked) =>
+                        onChange({ showMonitorFrame: checked })
+                      }
+                    />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <Label
+                      htmlFor="canvas-browser-frame"
+                      className="text-xs font-normal"
+                    >
+                      Browser frame
+                    </Label>
+                    <Switch
+                      id="canvas-browser-frame"
+                      checked={showBrowserFrame}
+                      onCheckedChange={(checked) =>
+                        onChange({ showBrowserFrame: checked })
+                      }
+                    />
+                  </div>
                 </>
               ) : (
                 <div className="flex items-center justify-between">

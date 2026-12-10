@@ -46,6 +46,7 @@ import {
 import {
   BACKDROP_PRESETS,
   DEFAULT_MOCKUP_CONFIG,
+  getUniqueProjectSlug,
   INITIAL_PROJECT,
   MockupConfig,
   MockupProject,
@@ -69,13 +70,14 @@ function slugify(value: string) {
 }
 
 interface MockupStudioProps {
-  projectId: string;
+  projectSlug: string;
 }
 
-export function MockupStudio({ projectId }: MockupStudioProps) {
+export function MockupStudio({ projectSlug }: MockupStudioProps) {
   const router = useRouter();
   const [projects, setProjects] = useState<MockupProject[]>([INITIAL_PROJECT]);
   const [hydrated, setHydrated] = useState(false);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
 
   const [isDragging, setIsDragging] = useState(false);
   const [draggedShotId, setDraggedShotId] = useState<string | null>(null);
@@ -130,8 +132,29 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
     void saveProjectsAsync(projects);
   }, [projects, hydrated]);
 
-  const matchedProject = projects.find((p) => p.id === projectId);
+  useEffect(() => {
+    if (!hydrated) return;
+    const matched = projects.find(
+      (p) => p.slug === projectSlug || p.id === projectSlug
+    );
+    const target = matched ?? projects[0];
+    if (target) {
+      setActiveProjectId(target.id);
+    }
+  }, [hydrated, projectSlug, projects]);
+
+  const matchedProject =
+    projects.find((p) => p.id === activeProjectId) ??
+    projects.find((p) => p.slug === projectSlug || p.id === projectSlug);
   const activeProject = matchedProject ?? projects[0];
+
+  useEffect(() => {
+    if (!hydrated || !activeProject?.slug) return;
+    const expectedPath = `/${activeProject.slug}`;
+    if (window.location.pathname !== expectedPath) {
+      window.history.replaceState(null, "", expectedPath);
+    }
+  }, [hydrated, activeProject?.slug]);
   const activeIsMobile = activeProject.config.deviceFrame === "mobile";
   const desktopScreenshots = activeProject.screenshots;
   const mobileScreenshots = activeProject.mobileScreenshots ?? [];
@@ -250,11 +273,16 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
   );
 
   const handleCreateProject = (created: MockupProject) => {
-    const next = [created, ...projects];
+    const uniqueCreated: MockupProject = {
+      ...created,
+      slug: getUniqueProjectSlug(created.name, projects, created.id),
+    };
+    const next = [uniqueCreated, ...projects];
     setProjects(next);
     void saveProjectsAsync(next);
     setShowNewProject(false);
-    router.push(`/projects/${created.id}`);
+    setActiveProjectId(uniqueCreated.id);
+    router.push(`/${uniqueCreated.slug}`);
   };
 
   const handleDeleteProject = () => {
@@ -262,7 +290,8 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
     const remaining = projects.filter((p) => p.id !== activeProject.id);
     setProjects(remaining);
     void saveProjectsAsync(remaining);
-    router.push(`/projects/${remaining[0].id}`);
+    setActiveProjectId(remaining[0].id);
+    router.push(`/${remaining[0].slug}`);
   };
 
   const handleDownloadImage = async () => {
@@ -405,10 +434,14 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
   const showBg = config.showBackground ?? true;
   const isMobile = config.deviceFrame === "mobile";
   const showMobileFrame = config.showMobileFrame ?? true;
-  const isMonitor =
-    config.deviceFrame === "monitor" ||
-    (config.deviceFrame as string) === "laptop";
-  const frameConfig = isMonitor ? { ...config, borderRadius: 4 } : config;
+  const showMonitor =
+    config.showMonitorFrame ??
+    (config.deviceFrame === "monitor" ||
+      (config.deviceFrame as string) === "laptop");
+  const showBrowser = config.showBrowserFrame ?? true;
+  const frameConfig = showMonitor
+    ? { ...config, borderRadius: 4, showBrowserFrame: showBrowser }
+    : { ...config, showBrowserFrame: showBrowser };
   const activePreset = BACKDROP_PRESETS.find(
     (p) => p.id === config.backdropId
   );
@@ -436,9 +469,8 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
   const canonicalTotalHeight = isMobile
     ? canonicalViewportHeight + effectivePadding * 2
     : canonicalViewportHeight +
-      (config.showTabBar ? 38 : 0) +
-      40 +
-      (isMonitor ? 82 : 0) +
+      (showBrowser ? (config.showTabBar ? 38 : 0) + 40 : 0) +
+      (showMonitor ? 82 : 0) +
       effectivePadding * 2;
 
   const availW = Math.max(200, stageSize.width - 48);
@@ -500,7 +532,11 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
               value={activeProject.id}
               onValueChange={(id) => {
                 if (id && id !== activeProject.id) {
-                  router.push(`/projects/${id}`);
+                  const target = projects.find((p) => p.id === id);
+                  if (target) {
+                    setActiveProjectId(target.id);
+                    router.push(`/${target.slug}`);
+                  }
                 }
               }}
             >
@@ -556,7 +592,7 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
               updateConfig({ deviceFrame: "mobile" });
             } else {
               updateConfig({
-                deviceFrame: config.desktopFrame ?? "browser",
+                deviceFrame: showMonitor ? "monitor" : "browser",
               });
             }
           }}
@@ -662,7 +698,7 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
                       imageUrl={activeScreenshot?.dataUrl ?? null}
                       onUploadClick={() => fileInputRef.current?.click()}
                     />
-                  ) : isMonitor ? (
+                  ) : showMonitor ? (
                     <MonitorFrame shadow={config.shadow} showShadow={showBg}>
                       <ChromeBrowserFrame
                         config={frameConfig}
@@ -672,7 +708,7 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
                     </MonitorFrame>
                   ) : (
                     <ChromeBrowserFrame
-                      config={config}
+                      config={frameConfig}
                       imageUrl={activeScreenshot?.dataUrl ?? null}
                       onUploadClick={() => fileInputRef.current?.click()}
                     />
@@ -851,7 +887,20 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
           project={activeProject}
           canDeleteProject={projects.length > 1}
           onProjectNameChange={(name) =>
-            updateActiveProject((p) => ({ ...p, name }))
+            setProjects((prev) =>
+              prev.map((p) => {
+                if (p.id !== activeProject.id) return p;
+                const nextSlug = name.trim()
+                  ? getUniqueProjectSlug(name, prev, p.id)
+                  : p.slug;
+                return {
+                  ...p,
+                  name,
+                  slug: nextSlug,
+                  updatedAt: Date.now(),
+                };
+              })
+            )
           }
           onChange={updateConfig}
           onUploadClick={() => fileInputRef.current?.click()}
@@ -921,7 +970,7 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
           >
             {isMobile ? (
               <MobileFrame config={config} imageUrl={bulkImageUrl} />
-            ) : isMonitor ? (
+            ) : showMonitor ? (
               <MonitorFrame shadow={config.shadow} showShadow={showBg}>
                 <ChromeBrowserFrame
                   config={frameConfig}
@@ -929,7 +978,7 @@ export function MockupStudio({ projectId }: MockupStudioProps) {
                 />
               </MonitorFrame>
             ) : (
-              <ChromeBrowserFrame config={config} imageUrl={bulkImageUrl} />
+              <ChromeBrowserFrame config={frameConfig} imageUrl={bulkImageUrl} />
             )}
           </div>
         </div>

@@ -40,6 +40,8 @@ export interface MockupConfig {
   theme: BrowserTheme;
   deviceFrame: DeviceFrame;
   desktopFrame?: "browser" | "monitor";
+  showMonitorFrame?: boolean;
+  showBrowserFrame?: boolean;
   imageFit: ImageFit;
   showTrafficLights: boolean;
   showNavControls: boolean;
@@ -65,6 +67,7 @@ export interface MockupConfig {
 
 export interface MockupProject {
   id: string;
+  slug: string;
   name: string;
   config: MockupConfig;
   screenshots: ScreenshotItem[];
@@ -72,6 +75,35 @@ export interface MockupProject {
   mobileScreenshots?: ScreenshotItem[];
   activeMobileScreenshotId?: string | null;
   updatedAt: number;
+}
+
+export function slugifyProjectName(name: string): string {
+  const base = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return base || "project";
+}
+
+export function getUniqueProjectSlug(
+  name: string,
+  existingProjects: Pick<MockupProject, "id" | "slug">[],
+  excludeProjectId?: string
+): string {
+  const base = slugifyProjectName(name);
+  const taken = new Set(
+    existingProjects
+      .filter((p) => p.id !== excludeProjectId)
+      .map((p) => p.slug)
+      .filter(Boolean)
+  );
+  if (!taken.has(base)) return base;
+  let suffix = 2;
+  while (taken.has(`${base}-${suffix}`)) {
+    suffix++;
+  }
+  return `${base}-${suffix}`;
 }
 
 export const BACKDROP_PRESETS: BackdropPreset[] = [
@@ -143,6 +175,8 @@ export const DEFAULT_MOCKUP_CONFIG: MockupConfig = {
   theme: "light",
   deviceFrame: "browser",
   desktopFrame: "browser",
+  showMonitorFrame: false,
+  showBrowserFrame: true,
   imageFit: "contain",
   showTrafficLights: true,
   showNavControls: true,
@@ -168,6 +202,7 @@ export const DEFAULT_MOCKUP_CONFIG: MockupConfig = {
 
 export const INITIAL_PROJECT: MockupProject = {
   id: "default-project",
+  slug: "my-web-app",
   name: "My Web App",
   config: {
     ...DEFAULT_MOCKUP_CONFIG,
@@ -190,6 +225,7 @@ export function createDefaultProject(
       typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    slug: slugifyProjectName(name),
     name,
     config: {
       ...DEFAULT_MOCKUP_CONFIG,

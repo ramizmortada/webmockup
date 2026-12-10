@@ -4,15 +4,15 @@ import { MockupStudio } from "@/components/mockup-studio";
 async function ProjectStudioLoader({
   params,
 }: {
-  params: Promise<{ id: string }>;
+  params: Promise<{ slug: string }>;
 }) {
-  const { id } = await params;
-  return <MockupStudio projectId={id} />;
+  const { slug } = await params;
+  return <MockupStudio projectSlug={decodeURIComponent(slug)} />;
 }
 
 export default function ProjectPage({
   params,
-}: PageProps<"/projects/[id]">) {
+}: PageProps<"/[slug]">) {
   return (
     <Suspense
       fallback={

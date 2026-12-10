@@ -14,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Browser Mockup Studio",
+  title: "WebMockup",
   description:
-    "Create crisp macOS Chrome browser mockups from any screenshot with customizable framing, backdrops, and high-res PNG export.",
+    "Create crisp browser, monitor, and mobile mockups from any screenshot with customizable framing, backdrops, and high-res export.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

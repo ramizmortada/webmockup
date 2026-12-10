@@ -18,7 +18,11 @@ import {
   loadProjectsAsync,
   saveProjectsAsync,
 } from "@/lib/projects-storage";
-import { INITIAL_PROJECT, MockupProject } from "@/types/mockup";
+import {
+  getUniqueProjectSlug,
+  INITIAL_PROJECT,
+  MockupProject,
+} from "@/types/mockup";
 
 export function ProjectsDashboard() {
   const router = useRouter();
@@ -44,11 +48,15 @@ export function ProjectsDashboard() {
   }, [projects, hydrated]);
 
   const handleCreateProject = (project: MockupProject) => {
-    const next = [project, ...projects];
+    const uniqueProject: MockupProject = {
+      ...project,
+      slug: getUniqueProjectSlug(project.name, projects, project.id),
+    };
+    const next = [uniqueProject, ...projects];
     setProjects(next);
     void saveProjectsAsync(next);
     setShowNewProject(false);
-    router.push(`/projects/${project.id}`);
+    router.push(`/${uniqueProject.slug}`);
   };
 
   const handleDeleteProject = (id: string) => {
@@ -66,7 +74,7 @@ export function ProjectsDashboard() {
             <Monitor className="w-4 h-4" />
           </div>
           <span className="text-sm font-semibold tracking-tight">
-            Browser Mockup Studio
+            WebMockup
           </span>
         </div>
 
@@ -134,7 +142,7 @@ export function ProjectsDashboard() {
                   className="group relative rounded-xl border bg-background overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col"
                 >
                   <Link
-                    href={`/projects/${project.id}`}
+                    href={`/${project.slug}`}
                     className="block flex-1 focus:outline-none"
                   >
                     {/* Mini Browser Preview */}

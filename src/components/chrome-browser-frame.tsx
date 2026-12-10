@@ -63,6 +63,7 @@ export function ChromeBrowserFrame({
             : "aspect-video";
 
   const showBg = config.showBackground ?? true;
+  const showBrowser = config.showBrowserFrame ?? true;
 
   return (
     <div
@@ -76,7 +77,7 @@ export function ChromeBrowserFrame({
       }}
     >
       {/* Top Tab Strip */}
-      {config.showTabBar && (
+      {showBrowser && config.showTabBar && (
         <div
           className="flex items-end h-[38px] px-3 pt-2 gap-2 shrink-0"
           style={{ backgroundColor: tabBarBg }}
@@ -187,6 +188,7 @@ export function ChromeBrowserFrame({
       )}
 
       {/* Navigation & Address Bar Toolbar */}
+      {showBrowser && (
       <div
         className="flex items-center h-[40px] px-3 gap-2.5 shrink-0"
         style={{
@@ -257,6 +259,7 @@ export function ChromeBrowserFrame({
           </span>
         </div>
       </div>
+      )}
 
       {/* Browser Viewport */}
       <div
